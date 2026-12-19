@@ -380,7 +380,8 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const WU_FIXED=[{id:'ITRTOL10',nombre:'Tórtoles de Esgueva (Wunderground)',lat:41.814,lon:-4.018},{id:'IPEDRO31',nombre:'Quintanamanvirgo (Wunderground)',lat:41.747,lon:-3.958},{id:'ISOTIL5',nombre:'Sotillo de la Ribera (Wunderground)',lat:41.774,lon:-3.824,alt:842},{id:'IROA20',nombre:'Roa (Wunderground)',lat:41.704,lon:-3.917}];
 const wuLink=id=>`https://www.wunderground.com/dashboard/pws/${encodeURIComponent(id)}`;
 const WU_PTS=[[41.81,-4.03],[41.67,-3.69],[41.60,-4.12],[41.94,-4.25],[41.70,-3.93],[41.88,-4.55],[41.65,-4.62],[41.87,-3.80],[42.01,-4.53],[41.86,-4.18],[41.57,-3.20],[41.62,-4.36],[41.69,-3.48],[41.77,-3.69]];
-const COLORS=['#1662d6','#d9480f','#2f9e44','#8a1538','#7048e8','#0b7a9c','#c2255c','#5c940d'];
+const MAXST=20;
+const COLORS=['#1662d6','#d9480f','#2f9e44','#8a1538','#7048e8','#0b7a9c','#c2255c','#5c940d','#e67700','#364fc7','#087f5b','#a61e4d','#495057','#9c36b5','#1098ad','#f08c00','#2b8a3e','#5f3dc4','#c92a2a','#0c8599'];
 const fmt=(v,d=1)=>{if(v==null||isNaN(v))return'–';let n=Number(v);if(Math.abs(n)<.5*10**-d)n=0;return n.toLocaleString('es-ES',{minimumFractionDigits:d,maximumFractionDigits:d})};
 const pad=n=>String(n).padStart(2,'0');
 const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
@@ -601,7 +602,7 @@ function renderList(){
   let l=state.stations.filter(s=>state.srcTab==='all'||s.src===state.srcTab);
   l=q?l.filter(s=>(s.nombre+' '+s.id).toLowerCase().includes(q)):l.filter(s=>state.cfg.demo||inZone(s));
   l=l.map(s=>({s,d:isNaN(s.lat)||s.lat==null?9999:dist(LOC().lat,LOC().lon,s.lat,s.lon)})).sort((x,y)=>x.d-y.d).slice(0,150);
-  $('stInfo').textContent=q?`${l.length} resultados`:`${l.length} estaciones en la zona, ordenadas por distancia a ${LOC().nombre}. Máximo 8 a la vez.`;
+  $('stInfo').textContent=q?`${l.length} resultados`:`${l.length} estaciones en la zona, ordenadas por distancia a ${LOC().nombre}. Máximo ${MAXST} a la vez.`;
   const wid=$('q').value.trim().toUpperCase();
   const addWu=!state.cfg.demo&&/^I[A-Z0-9]{4,}$/.test(wid)&&!state.stations.some(s=>s.key==='W:'+wid)?`<li><button type="button" id="addWu" data-id="${esc(wid)}" style="width:100%;margin-top:8px">Añadir estación Wunderground ${esc(wid)}</button></li>`:'';
   $('stList').innerHTML=addWu+l.map(({s,d})=>`<li><label><input type="checkbox" data-k="${esc(s.key)}" ${state.sel.includes(s.key)?'checked':''}><span class="n">${esc(s.nombre)}<small>${SRCL[s.src]} · ${esc(s.id)}${s.alt?' · '+esc(s.alt)+' m':''}${d<9999?' · '+d+' km':''}</small></span></label></li>`).join('');
@@ -778,7 +779,7 @@ async function renderNow0(){
       }else if(s.src==='wu'){
         const c=await getJSON('/wu/v2/pws/observations/current?'+wuQ(s.id)),ob=((c&&c.observations)||[])[0];
         if(!ob)throw new Error('la estación no está enviando datos');
-        let mx=null,mn=null;try{const d=await getJSON('/wu/v2/pws/dailysummary/7day?'+wuQ(s.id));const t=((d&&d.summaries)||[]).find(x=>x.obsTimeLocal.slice(0,10)===ymd(new Date()));if(t){mx=t.metric.tempHigh;mn=t.metric.tempLow}}catch(e){}
+        let mx=null,mn=null;try{state.wuSum=state.wuSum||{};const cs=state.wuSum[s.id],fresh=cs&&Date.now()-cs.t<30*60e3;const d=fresh?cs.d:await getJSON('/wu/v2/pws/dailysummary/7day?'+wuQ(s.id));if(!fresh)state.wuSum[s.id]={t:Date.now(),d};const t=((d&&d.summaries)||[]).find(x=>x.obsTimeLocal.slice(0,10)===ymd(new Date()));if(t){mx=t.metric.tempHigh;mn=t.metric.tempLow}}catch(e){}
         o={t:ob.metric.temp,max:mx,min:mn,prec:ob.metric.precipTotal,hr:ob.humidity,hora:(ob.obsTimeLocal||'').slice(11,16),lbl:'hoy',frio:null,rate:ob.metric.precipRate,wind:ob.metric.windSpeed,gust:ob.metric.windGust,pres:ob.metric.pressure,age:(Date.now()-new Date(ob.obsTimeUtc))/6e4};
       }else{
         const pre=s.id.slice(0,7);
@@ -815,11 +816,11 @@ $('stList').addEventListener('click',async e=>{
   if(e.target.id!=='addWu')return;const id=e.target.dataset.id;e.target.textContent='Comprobando…';
   try{const c=await getJSON('/wu/v2/pws/observations/current?'+wuQ(id)),ob=((c&&c.observations)||[])[0];if(!ob)throw new Error('no encontrada o sin datos');
     const st={id,nombre:ob.neighborhood||id,lat:ob.lat,lon:ob.lon};const man=LS.get('wuman',[]);man.push(st);LS.set('wuman',man);
-    state.stations.push({...st,src:'wu',key:'W:'+id});if(state.sel.length<8){state.sel.push('W:'+id);saveSel()}$('q').value='';renderList()}
+    state.stations.push({...st,src:'wu',key:'W:'+id});if(state.sel.length<MAXST){state.sel.push('W:'+id);saveSel()}$('q').value='';renderList()}
   catch(err){e.target.textContent='No se pudo añadir: '+err.message}
 });
 document.querySelectorAll('[data-src]').forEach(b=>b.addEventListener('click',()=>{state.srcTab=b.dataset.src;document.querySelectorAll('[data-src]').forEach(x=>x.setAttribute('aria-pressed',x===b));renderList()}));
-$('stList').addEventListener('change',e=>{const k=e.target.dataset.k;if(!k)return;if(e.target.checked){if(state.sel.length>=8){e.target.checked=false;$('stInfo').textContent='Máximo 8 estaciones.';return}state.sel.push(k)}else state.sel=state.sel.filter(x=>x!==k);saveSel()});
+$('stList').addEventListener('change',e=>{const k=e.target.dataset.k;if(!k)return;if(e.target.checked){if(state.sel.length>=MAXST){e.target.checked=false;$('stInfo').textContent=`Máximo ${MAXST} estaciones.`;return}state.sel.push(k)}else state.sel=state.sel.filter(x=>x!==k);saveSel()});
 $('chips').addEventListener('click',e=>{const k=e.target.dataset.rm;if(!k)return;state.sel=state.sel.filter(x=>x!==k);saveSel();renderChips();run();if($('per').value!=='hoy')renderNow();renderFc()});
 $('per').addEventListener('change',()=>{$('custom').hidden=$('per').value!=='custom';if($('per').value!=='custom')run()});
 $('prev').addEventListener('change',run);
@@ -1293,7 +1294,7 @@ function renderMap(){
     MAP.on('overlayadd overlayremove',e=>{if(e.layer===RADAR.group){if(e.type==='overlayremove')radarStop();$('rdTime').textContent=e.type==='overlayadd'?radarLabel():''}});
     loadRadar();setInterval(()=>{if(!document.hidden)loadRadar()},10*60*1000);
     MAP.on('baselayerchange',e=>{try{localStorage.setItem('mapBase',e.name)}catch(_){}});MAP.fitBounds([[BBOX.s,BBOX.w],[BBOX.n,BBOX.e]]);LAYER=L.layerGroup().addTo(MAP);
-    MAP.on('popupopen',e=>{const b=e.popup.getElement().querySelector('[data-add]');if(b)b.addEventListener('click',()=>{const k=b.dataset.add;if(!state.sel.includes(k)&&state.sel.length<8){state.sel.push(k);saveSel();MAP.closePopup();renderChips();run();if($('per').value!=='hoy')renderNow();renderFc()}})})}
+    MAP.on('popupopen',e=>{const b=e.popup.getElement().querySelector('[data-add]');if(b)b.addEventListener('click',()=>{const k=b.dataset.add;if(!state.sel.includes(k)&&state.sel.length<MAXST){state.sel.push(k);saveSel();MAP.closePopup();renderChips();run();if($('per').value!=='hoy')renderNow();renderFc()}})})}
   LAYER.clearLayers();
   L.marker([LOC().lat,LOC().lon],{icon:L.divIcon({className:'',html:`<span class="mlab" style="background:var(--ink);color:var(--bg);border-color:var(--ink)">${esc(LOC().nombre)}</span>`,iconSize:[0,0]}),zIndexOffset:1000}).addTo(LAYER);
   const res=state.res?new Map(state.res.res.map(r=>[r.st.key,r.s])):new Map();
