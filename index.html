@@ -6,8 +6,9 @@
 <title>Lluvia y temperaturas</title>
 <meta name="claude:search" content="Aplicación web para consultar estaciones meteorológicas públicas de AEMET, InfoRiego (ITACyL), Meteoclimatic y Wunderground y calcular litros caídos, temperaturas máximas y mínimas, heladas, grados-día y evapotranspiración por periodos. Permite elegir estaciones cercanas, comparar varias y con el año anterior, con gráficas de lluvia acumulada y temperaturas. Incluye vista hora a hora, previsión de lluvia a 7 días y mapa de estaciones. Similar a un pluviómetro o cuaderno agroclimático.">
 <meta name="theme-color" content="#0c2a3d">
-<link rel="icon" type="image/png" href="icon.png">
-<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" type="image/png" href="icon.png?v=2">
+<link rel="shortcut icon" href="icon.png?v=2">
+<link rel="apple-touch-icon" href="icon.png?v=2">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -52,7 +53,7 @@ header button{background:transparent;color:#eaf3f9;border-color:#2f5670}
 <header>
   <div class="wrap">
     <div>
-      <h1>Lluvia y temperaturas</h1>
+      <h1 style="display:flex;align-items:center;gap:12px"><img src="icon.png" alt="" width="56" height="56" style="width:clamp(40px,9vw,56px);height:auto;flex:none" onerror="this.remove()">Lluvia y temperaturas</h1>
       <p>Ribera del Duero · Cerrato palentino · Valle del Esgueva</p>
     </div>
     <button id="btnCfg" type="button" aria-label="Ajustes">Ajustes</button>

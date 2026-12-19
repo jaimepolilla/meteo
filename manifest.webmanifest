@@ -1,0 +1,14 @@
+{
+  "name": "Lluvia y temperaturas",
+  "short_name": "Lluvia",
+  "description": "Lluvia, temperaturas y heladas en la Ribera del Duero, el Cerrato y el Valle del Esgueva",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0c2a3d",
+  "theme_color": "#0c2a3d",
+  "icons": [
+    { "src": "icon.png", "sizes": "any", "type": "image/png", "purpose": "any" }
+  ]
+}
