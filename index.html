@@ -59,7 +59,7 @@ header button{background:transparent;color:#eaf3f9;border-color:#2f5670}
     <button id="btnCfg" type="button" aria-label="Ajustes">Ajustes</button>
   </div>
 </header>
-<div id="demoBar" hidden><div class="wrap">Modo demostración: datos simulados. Configura el proxy en Ajustes para usar AEMET y Meteoclimatic reales.</div></div>
+<div id="demoBar" hidden><div class="wrap">Modo demostración: datos simulados.</div></div>
 
 <style>
 #ctl{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) auto;gap:10px;align-items:end}
@@ -341,20 +341,23 @@ code{overflow-wrap:anywhere;background:var(--soft);padding:1px 5px;border-radius
 <dialog id="dlgCfg" aria-labelledby="cfgT">
   <div class="dh"><h2 id="cfgT" style="margin:0">Ajustes</h2><button type="button" data-close>Cerrar</button></div>
   <div class="db">
+    <div id="admA" hidden>
     <label for="proxy" class="small mut">Dirección del proxy (Cloudflare Worker)</label>
     <input type="url" id="proxy" placeholder="https://meteo-proxy.tu-usuario.workers.dev">
     <label class="chk"><input type="checkbox" id="demo"> Modo demostración (datos simulados)</label>
     <label for="apptok" class="small mut">Clave de la app (opcional: para guardar lo medido en el Worker y compartirlo entre móviles)</label>
     <input type="password" id="apptok" autocomplete="off" placeholder="La misma que pusiste en APP_TOKEN">
     <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <button type="button" class="pri" id="btnSave">Guardar</button>
       <button type="button" id="btnTest">Probar conexión</button>
       <button type="button" id="btnClear">Borrar caché</button>
     </div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button type="button" class="pri" id="btnSave">Guardar</button><span class="small mut">Los cambios solo afectan a este dispositivo.</span></div>
     <p id="cfgMsg" class="small" role="status"></p>
     <h3 style="margin:16px 0 6px">Estaciones</h3>
     <p class="small mut" style="margin:0 0 8px">Elige las estaciones que usa la app (hasta 20).</p>
     <button id="btnSt" type="button">Elegir estaciones</button>
+    <div id="admB" hidden>
     <h3 style="margin:16px 0 6px">Calibración local (Tórtoles)</h3>
     <p class="small mut" style="margin:0 0 8px">Compara lo que mide la estación de Tórtoles con lo que predijeron los modelos esos mismos días, y corrige las heladas. Ya incluye abril y mayo de 2025 y de enero a diciembre de 2026. Para añadir meses: en Wunderground (estación ITRTOL10) pulsa Table → Month, copia la tabla y pégala aquí.</p>
     <div id="calibRes" class="small" style="background:var(--soft);border-radius:10px;padding:10px;margin-bottom:8px"></div>
@@ -365,10 +368,12 @@ code{overflow-wrap:anywhere;background:var(--soft);padding:1px 5px;border-radius
       <button type="button" id="btnCalib">Importar y recalcular</button>
     </div>
     <p id="calibMsg" class="small" role="status"></p>
+    </div>
     <h3 style="margin:16px 0 6px">Umbrales del campo</h3>
     <p class="small mut" style="margin:0 0 8px">Ajústalos a tu cultivo y a la etiqueta de tus productos. Tratamientos: condiciones que deben cumplirse cada hora.</p>
     <div id="thForm" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px"></div>
     <button type="button" id="btnThReset" style="margin-top:8px">Valores por defecto</button>
+    <div id="admC" hidden>
     <h3 style="margin:16px 0 6px">Cómo ponerla en marcha</h3>
     <ol class="steps small">
       <li>Pide tu clave gratuita en <a href="https://opendata.aemet.es/centrodedescargas/altaUsuario" target="_blank" rel="noopener">opendata.aemet.es</a> (te llega por correo).</li>
@@ -376,6 +381,7 @@ code{overflow-wrap:anywhere;background:var(--soft);padding:1px 5px;border-radius
       <li>(Opcional) Si tienes una estación que envía datos a Wunderground, crea tu clave en wunderground.com → Mi perfil → API Keys y añádela al Worker como secreto <code>WU_KEY</code>.</li>
       <li>Pega aquí la dirección del Worker, desmarca el modo demostración y guarda.</li>
     </ol>
+    </div>
   </div>
 </dialog>
 
@@ -416,7 +422,12 @@ const LOC_DEF={id:'09391',nombre:'Tórtoles de Esgueva',lat:41.817,lon:-4.021};
 const LOC_FALLBACK=[['09391','Tórtoles de Esgueva',41.817,-4.021],[null,'Renedo de Esgueva',41.645,-4.623],[null,'Castronuevo de Esgueva',41.68,-4.58],[null,'Esguevillas de Esgueva',41.75,-4.38],[null,'Torre de Esgueva',41.767,-4.200],[null,'Encinas de Esgueva',41.768,-4.101],[null,'Cabañes de Esgueva',41.88,-3.80],[null,'Aranda de Duero',41.670,-3.689],[null,'Peñafiel',41.600,-4.118],[null,'Roa',41.698,-3.925],[null,'Quintanilla de Onésimo',41.62,-4.36],[null,'Peñaranda de Duero',41.69,-3.48],[null,'San Esteban de Gormaz',41.574,-3.205],[null,'Palencia',42.010,-4.531],[null,'Baltanás',41.94,-4.25],[null,'Villafuela',41.92,-4.30],[null,'Cevico Navero',41.86,-4.18]].map(([id,nombre,lat,lon])=>({id,nombre,lat,lon,aprox:true}));
 const LOC=()=>state.loc;
 const locSt=()=>({key:'L:'+(LOC().id||LOC().nombre),id:'L'+(LOC().id||LOC().nombre),nombre:LOC().nombre,lat:LOC().lat,lon:LOC().lon,alt:800,src:'loc'});
-const state={loc:LS.get('loc',null),munis:[],cfg:LS.get('cfg',{proxy:'',demo:true}),stations:[],sel:LS.get('sel',[]),srcTab:'all',res:null,charts:{}};
+const DEFAULT_PROXY='https://odd-wood-ce12meteo-proxy.jaimepolilla.workers.dev';
+const ON_SITE=/\.github\.io$/.test(location.hostname);
+(()=>{const q=new URLSearchParams(location.search).get('admin');if(q==='1')LS.set('admin',1);if(q==='0')LS.del('admin')})();
+const ADMIN=!!LS.get('admin',0);
+const state={loc:LS.get('loc',null),munis:[],cfg:LS.get('cfg',ON_SITE?{proxy:DEFAULT_PROXY,demo:false}:{proxy:'',demo:true}),stations:[],sel:LS.get('sel',[]),srcTab:'all',res:null,charts:{}};
+if(ON_SITE&&!ADMIN){state.cfg.proxy=DEFAULT_PROXY;state.cfg.demo=false}
 if(!state.cfg.proxy)state.cfg.demo=true;
 const FAVS=()=>{const f=LS.get('favs',null);return Array.isArray(f)?f:[{...LOC_DEF}]};
 if(!state.loc||state.loc.lat==null)state.loc={...(FAVS()[0]||LOC_DEF)};
@@ -853,7 +864,7 @@ $('btnCalib').addEventListener('click',async()=>{
   const imp=LS.get('calibImp',{});Object.assign(imp,add);LS.set('calibImp',imp);$('calibTxt').value='';
   $('calibMsg').textContent=`Importados ${n} días. Recalculando…`;state.calib=await calibCompute(true);renderCalib(state.calib);$('calibMsg').textContent=`Importados ${n} días. Calibración actualizada.`;
 });
-$('btnCfg').addEventListener('click',()=>{renderTh(TH());renderCalib(state.calib);$('proxy').value=state.cfg.proxy;$('demo').checked=state.cfg.demo;$('apptok').value=state.cfg.token||'';$('cfgMsg').textContent='';try{dCfg.showModal()}catch(e){dCfg.setAttribute('open','')}});
+$('btnCfg').addEventListener('click',()=>{['admA','admB','admC'].forEach(id=>$(id).hidden=!ADMIN);renderTh(TH());renderCalib(state.calib);$('proxy').value=state.cfg.proxy;$('demo').checked=state.cfg.demo;$('apptok').value=state.cfg.token||'';$('cfgMsg').textContent='';try{dCfg.showModal()}catch(e){dCfg.setAttribute('open','')}});
 $('btnSave').addEventListener('click',async()=>{
   const p=$('proxy').value.trim(),demo=$('demo').checked||!p;
   const changed=demo!==state.cfg.demo||p!==state.cfg.proxy;
