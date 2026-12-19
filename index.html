@@ -58,6 +58,8 @@ header button{background:transparent;color:#eaf3f9;border-color:#2f5670}
 #ctl{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) auto;gap:10px;align-items:end}
 #ctl label{font-size:13px;color:var(--mut);display:block}
 #chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.favs{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.favs button{min-height:40px;border-radius:999px;padding:0 14px}.favs button.on{background:var(--rain);border-color:var(--rain);color:#fff;font-weight:600}
+.sl li{position:relative}.sl .star{position:absolute;right:6px;top:50%;transform:translateY(-50%);min-height:40px;width:40px;padding:0;border:0;background:transparent;font-size:22px;color:var(--mut)}.sl .star[aria-pressed=true]{color:#e0a800}
 .chip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:4px 6px 4px 12px;background:var(--soft);font-size:14px}
 .chip i{width:10px;height:10px;border-radius:50%;display:inline-block}
 .chip button{min-height:32px;width:32px;padding:0;border-radius:50%;border:0;background:transparent}
@@ -90,7 +92,7 @@ header button{background:transparent;color:#eaf3f9;border-color:#2f5670}
       <button id="btnSt" type="button">Estaciones</button>
       <button id="btnGo" type="button" class="pri">Calcular</button>
     </div>
-    <div id="chips"></div>
+    <div id="chips" hidden></div>
     <div id="status" class="mut" role="status"></div>
   </div>
 </section>
@@ -131,6 +133,7 @@ header button{background:transparent;color:#eaf3f9;border-color:#2f5670}
       <h2 style="margin:0">Campo: ¿qué puedo hacer?</h2>
       <span class="small mut" id="campoSt"></span>
     </div>
+    <div id="favBar" class="favs" role="group" aria-label="Localidades favoritas"></div>
     <div id="campo" style="margin-top:10px"></div>
     <p class="small mut" id="campoNota"></p>
   </div>
@@ -391,7 +394,8 @@ const LOC=()=>state.loc;
 const locSt=()=>({key:'L:'+(LOC().id||LOC().nombre),id:'L'+(LOC().id||LOC().nombre),nombre:LOC().nombre,lat:LOC().lat,lon:LOC().lon,alt:800,src:'loc'});
 const state={loc:LS.get('loc',null),munis:[],cfg:LS.get('cfg',{proxy:'',demo:true}),stations:[],sel:LS.get('sel',[]),srcTab:'all',res:null,charts:{}};
 if(!state.cfg.proxy)state.cfg.demo=true;
-if(!state.loc||state.loc.lat==null)state.loc={...LOC_DEF};
+const FAVS=()=>{const f=LS.get('favs',null);return Array.isArray(f)?f:[{...LOC_DEF}]};
+if(!state.loc||state.loc.lat==null)state.loc={...(FAVS()[0]||LOC_DEF)};
 
 /* ---------- datos de demostración ---------- */
 const DEMO=[
@@ -1091,6 +1095,7 @@ function sprayOk(H,i){
   return why;
 }
 function renderCampo(st,f){
+  renderFavs();
   $('campoSt').innerHTML=`Para: <b>${esc(st.nombre)}</b> <button type="button" id="btnLoc" style="min-height:36px;margin-left:6px">Cambiar localidad</button>`;$('btnLoc').onclick=openLoc;
   if(!f){$('campo').innerHTML='<p class="mut">Sin previsión disponible.</p>';return}
   const nowK=hourKey(new Date()),H=f.hourly.filter(x=>x.t>=nowK);
@@ -1206,11 +1211,22 @@ function renderLocList(){
   const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
   const l=state.munis.filter(m=>!q||norm(m.nombre).includes(q)).sort((a,b)=>a.nombre.localeCompare(b.nombre,'es')).slice(0,200);
   $('locInfo').textContent=`${l.length} localidades de la zona${state.munis===LOC_FALLBACK?' (lista básica con ubicación aproximada; con el proxy configurado aparecen todos los municipios)':''}.`;
-  $('locList').innerHTML=l.map((m,i)=>`<li><label><input type="radio" name="loc" data-i="${state.munis.indexOf(m)}" ${m.nombre===LOC().nombre?'checked':''}><span class="n">${esc(m.nombre)}<small>${m.id?'Previsión oficial AEMET disponible':'Sin previsión AEMET (solo modelos)'}</small></span></label></li>`).join('');
+  const fv=new Set(FAVS().map(f=>f.nombre));l.sort((a,b)=>(fv.has(b.nombre)?1:0)-(fv.has(a.nombre)?1:0));
+  $('locList').innerHTML=l.map((m,i)=>{const on=fv.has(m.nombre),k=state.munis.indexOf(m);return`<li><label style="padding-right:48px"><input type="radio" name="loc" data-i="${k}" ${m.nombre===LOC().nombre?'checked':''}><span class="n">${esc(m.nombre)}<small>${on?'★ Favorita · ':''}${m.id?'Previsión oficial AEMET disponible':'Sin previsión AEMET (solo modelos)'}</small></span></label><button type="button" class="star" data-star="${k}" aria-pressed="${on}" aria-label="${on?'Quitar de favoritas':'Añadir a favoritas'}: ${esc(m.nombre)}">${on?'★':'☆'}</button></li>`}).join('');
 }
 async function openLoc(){if(!state.munis.length)await loadMunis();$('qLoc').value='';renderLocList();try{$('dlgLoc').showModal()}catch(e){$('dlgLoc').setAttribute('open','')}}
 $('qLoc').addEventListener('input',renderLocList);
-$('locList').addEventListener('change',e=>{const m=state.munis[+e.target.dataset.i];if(!m)return;state.loc={id:m.id||null,nombre:m.nombre,lat:m.lat,lon:m.lon,aprox:!!m.aprox};LS.set('loc',state.loc);$('dlgLoc').close();renderFc();renderMap()});
+$('locList').addEventListener('click',e=>{const b=e.target.closest('[data-star]');if(!b)return;e.preventDefault();const m=state.munis[+b.dataset.star];if(!m)return;
+  let f=FAVS();if(f.some(x=>x.nombre===m.nombre)){f=f.filter(x=>x.nombre!==m.nombre)}else f.push({id:m.id||null,nombre:m.nombre,lat:m.lat,lon:m.lon,aprox:!!m.aprox});
+  LS.set('favs',f);renderLocList();renderFavs()});
+function renderFavs(){
+  const el=$('favBar');if(!el)return;const f=FAVS(),cur=LOC().nombre;
+  el.innerHTML=f.map((x,i)=>`<button type="button" data-fv="${i}" class="${x.nombre===cur?'on':''}" aria-pressed="${x.nombre===cur}">${esc(x.nombre)}</button>`).join('')+
+    (f.some(x=>x.nombre===cur)?'':`<button type="button" data-fvadd="1">☆ Guardar ${esc(cur)}</button>`)+(f.length?'':'<span class="small mut">Marca localidades con ☆ en «Cambiar localidad» para tenerlas aquí.</span>');
+  el.querySelectorAll('[data-fv]').forEach(b=>b.onclick=()=>{const x=f[+b.dataset.fv];if(!x||x.nombre===cur)return;state.loc={...x};LS.set('loc',state.loc);renderFavs();renderFc();renderMap()});
+  const ad=el.querySelector('[data-fvadd]');if(ad)ad.onclick=()=>{const g=FAVS();g.push({...LOC()});LS.set('favs',g);renderFavs()};
+}
+$('locList').addEventListener('change',e=>{const m=state.munis[+e.target.dataset.i];if(!m)return;state.loc={id:m.id||null,nombre:m.nombre,lat:m.lat,lon:m.lon,aprox:!!m.aprox};LS.set('loc',state.loc);$('dlgLoc').close();renderFavs();renderFc();renderMap()});
 /* ---------- mapa ---------- */
 let MAP=null,LAYER=null;
 function renderMap(){
