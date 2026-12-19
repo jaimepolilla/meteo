@@ -277,7 +277,7 @@ td i{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:
       <button type="button" id="btnNow">Actualizar</button>
     </div>
     <div id="now"></div>
-    <p class="small mut">Se actualiza sola cada 10 minutos mientras la tienes abierta. Wunderground: lectura actual de la estación (cada pocos minutos). AEMET: últimas 24 h de observación horaria. Meteoclimatic: valores del día en curso; la app guarda una lectura diaria en este dispositivo para ir formando su propio histórico.</p>
+    <p class="small mut">Se actualiza sola cada 10 minutos mientras la tienes abierta. Valores del día de hoy, con la hora del último dato de cada estación.</p>
   </div>
 </section>
 
@@ -303,8 +303,8 @@ code{overflow-wrap:anywhere;background:var(--soft);padding:1px 5px;border-radius
 <dialog id="dlgSt" aria-labelledby="stT">
   <div class="dh"><h2 id="stT" style="margin:0">Estaciones</h2><button type="button" data-close>Listo</button></div>
   <div class="db">
-    <input type="search" id="q" placeholder="Nombre o código (Wunderground: p. ej. IROA12)">
-    <div class="tabs" role="group" aria-label="Fuente">
+    <input type="search" id="q" placeholder="Nombre del pueblo o código de estación">
+    <div class="tabs" role="group" aria-label="Fuente" hidden>
       <button type="button" data-src="all" aria-pressed="true">Todas</button>
       <button type="button" data-src="aemet" aria-pressed="false">AEMET</button>
       <button type="button" data-src="mc" aria-pressed="false">Meteoclimatic</button>
@@ -459,11 +459,11 @@ const aemetNum=v=>{if(v==null)return null;if(v==='Ip')return 0;return nv(v)};
 const dms=s=>{const m=/^(\d{2,3})(\d{2})(\d{2})([NSEW])$/.exec(s||'');if(!m)return NaN;const v=+m[1]+m[2]/60+m[3]/3600;return/[SW]/.test(m[4])?-v:v};
 
 async function loadStations(){
-  if(state.cfg.demo){state.stations=DEMO.map(s=>({...s,key:PRE[s.src]+s.id}));return}
+  if(state.cfg.demo){state.stations=DEMO.map(s=>({...s,nombre:cleanName(s.nombre),key:PRE[s.src]+s.id}));return}
   const list=[];
   let inv=LS.get('inv',null);
   if(!inv||Date.now()-inv.t>30*864e5){
-    setStatus('Descargando inventario de estaciones AEMET…');
+    setStatus('Buscando estaciones…');
     const d=await getJSON('/aemet/valores/climatologicos/inventarioestaciones/todasestaciones');
     inv={t:Date.now(),d:d.map(e=>({id:e.indicativo,nombre:e.nombre,prov:e.provincia,alt:+e.altitud,lat:dms(e.latitud),lon:dms(e.longitud)}))};
     LS.set('inv',inv);
@@ -471,7 +471,7 @@ async function loadStations(){
   inv.d.forEach(s=>list.push({...s,src:'aemet',key:'A:'+s.id}));
   let mc=LS.get('mcst',null);
   if(!mc||Date.now()-mc.t>7*864e5){
-    setStatus('Buscando estaciones de Meteoclimatic…');
+    setStatus('Buscando estaciones…');
     const d=[];
     for(const p of MC_PREFIXES){
       try{
@@ -488,7 +488,7 @@ async function loadStations(){
   mc.d.forEach(s=>list.push({...s,src:'mc',key:'M:'+s.id}));
   let wu=LS.get('wust',null);
   if(!wu||Date.now()-wu.t>7*864e5){
-    setStatus('Buscando estaciones de Wunderground…');
+    setStatus('Buscando estaciones…');
     const d=new Map();let ok=false;
     for(const[la,lo]of WU_PTS){
       try{const r=await getJSON(`/wu/v3/location/near?geocode=${la},${lo}&product=pws&format=json`);ok=true;const L=r&&r.location;if(!L)continue;
@@ -502,8 +502,9 @@ async function loadStations(){
   ITA_ST.forEach(s=>list.push({...s,src:'it',key:'I:'+s.id}));
   const fixed=WU_FIXED.map(f=>{const n=wu.d.find(x=>x.id===f.id);return n?{...n,nombre:f.nombre}:f});
   [...fixed,...wu.d.filter(x=>!WU_FIXED.some(f=>f.id===x.id)),...man.filter(m=>!wu.d.some(x=>x.id===m.id)&&!WU_FIXED.some(f=>f.id===m.id))].forEach(s=>list.push({...s,src:'wu',key:'W:'+s.id}));
-  state.stations=list;
+  state.stations=list.map(s=>({...s,nombre:cleanName(s.nombre)}));
 }
+const cleanName=n=>String(n||'').replace(/\s*\((wunderground|aemet|itacyl|meteoclimatic|mc|wu)\)/ig,'').replace(/,?\s*(itacyl|inforriego|inforiego)\b/ig,'').replace(/,\s*particular\b/ig,'').replace(/\s{2,}/g,' ').trim();
 const stByKey=k=>state.stations.find(s=>s.key===k);
 
 /* ---------- series diarias ---------- */
@@ -529,7 +530,7 @@ async function wuDaily(id,a,b,prog){
   if(b>=last7){try{const d=await getJSON('/wu/v2/pws/dailysummary/7day?'+wuQ(id));for(const s of (d&&d.summaries)||[])h[s.obsTimeLocal.slice(0,10)]=wuRow(s.metric);LS.set(ck,h)}catch(e){}}
   const miss=[];for(let d=a;d<=b&&d<last7;d=addDays(d,1))if(!h[d])miss.push(d);
   for(let i=0;i<miss.length;i++){
-    const d=miss[i];prog&&prog(`Wunderground ${id}: día ${i+1} de ${miss.length} (solo la primera vez; luego queda guardado)`);
+    const d=miss[i];prog&&prog(`Estación ${id}: día ${i+1} de ${miss.length} (solo la primera vez; luego queda guardado)`);
     try{const r=await getJSON('/wu/v2/pws/history/daily?'+wuQ(id)+'&date='+d.replace(/-/g,''));const o=((r&&r.observations)||[])[0];h[d]=o?wuRow(o.metric):{none:1};LS.set(ck,h)}
     catch(e){if(/429/.test(e.message)){i--;await sleep(60000);continue}throw e}
     await sleep(2100);
@@ -605,7 +606,7 @@ function renderList(){
   $('stInfo').textContent=q?`${l.length} resultados`:`${l.length} estaciones en la zona, ordenadas por distancia a ${LOC().nombre}. Máximo ${MAXST} a la vez.`;
   const wid=$('q').value.trim().toUpperCase();
   const addWu=!state.cfg.demo&&/^I[A-Z0-9]{4,}$/.test(wid)&&!state.stations.some(s=>s.key==='W:'+wid)?`<li><button type="button" id="addWu" data-id="${esc(wid)}" style="width:100%;margin-top:8px">Añadir estación Wunderground ${esc(wid)}</button></li>`:'';
-  $('stList').innerHTML=addWu+l.map(({s,d})=>`<li><label><input type="checkbox" data-k="${esc(s.key)}" ${state.sel.includes(s.key)?'checked':''}><span class="n">${esc(s.nombre)}<small>${SRCL[s.src]} · ${esc(s.id)}${s.alt?' · '+esc(s.alt)+' m':''}${d<9999?' · '+d+' km':''}</small></span></label></li>`).join('');
+  $('stList').innerHTML=addWu+l.map(({s,d})=>`<li><label><input type="checkbox" data-k="${esc(s.key)}" ${state.sel.includes(s.key)?'checked':''}><span class="n">${esc(s.nombre)}<small>${s.alt?esc(s.alt)+' m':''}${s.alt&&d<9999?' · ':''}${d<9999?d+' km':''}</small></span></label></li>`).join('');
 }
 function setStatus(t){$('status').textContent=t||''}
 
@@ -732,7 +733,7 @@ function render(){
   const head=['Estación','Lluvia L/m²','Días lluvia','Máx. día','T máx','T mín','T media','Heladas','Grados-día','ET₀','Balance','Datos'];
   if(R.cmp)head.splice(2,0,'Año ant.');
   const lv={};R.res.forEach(r=>{if(r.s.cov>=80)lv[r.st.key]=r.s.lluvia});const badP=suspect(lv);
-  $('tbl').innerHTML=`<thead><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${R.res.map((r,i)=>{const t=r.s;const cells=[fmt(t.lluvia),fmt(t.diasLluvia,0),fmt(t.maxP),fmt(t.tmax),fmt(t.tmin),fmt(t.tmed),fmt(t.heladas,0),fmt(t.gdd,0),fmt(t.et0,0),fmt(t.balance,0),t.cov+' %'];if(R.cmp)cells.splice(1,0,r.ps?fmt(r.ps.lluvia):'–');return`<tr><td><i style="background:${COLORS[i%COLORS.length]}"></i>${esc(r.st.nombre)}${OFICIAL(r.st)?' <span class="src">oficial</span>':''}${badP.has(r.st.key)?' <span class="flag">dudoso</span>':''}</td>${cells.map(x=>`<td>${esc(x)}</td>`).join('')}</tr>`}).join('')}</tbody>`;
+  $('tbl').innerHTML=`<thead><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${R.res.map((r,i)=>{const t=r.s;const cells=[fmt(t.lluvia),fmt(t.diasLluvia,0),fmt(t.maxP),fmt(t.tmax),fmt(t.tmin),fmt(t.tmed),fmt(t.heladas,0),fmt(t.gdd,0),fmt(t.et0,0),fmt(t.balance,0),t.cov+' %'];if(R.cmp)cells.splice(1,0,r.ps?fmt(r.ps.lluvia):'–');return`<tr><td><i style="background:${COLORS[i%COLORS.length]}"></i>${esc(r.st.nombre)}${badP.has(r.st.key)?' <span class="flag">dudoso</span>':''}</td>${cells.map(x=>`<td>${esc(x)}</td>`).join('')}</tr>`}).join('')}</tbody>`;
 }
 function renderDay(){
   const R=state.res;if(!R||R.hoy)return;const c=chartColors();const r=R.res[+$('dayStation').value||0];if(!r)return;
@@ -796,8 +797,8 @@ async function renderNow0(){
       if(o.itDay){el.remove();continue}
       const rt=o.age!=null&&!o.itDay,stale=rt&&o.age>90;
       if(s.src==='wu'&&!state.cfg.demo)o.link=wuLink(s.id);
-      el.innerHTML=`<h3>${esc(s.nombre)} <span class="src">${SRC[s.src]}</span>${OFICIAL(s)?' <span class="src">oficial</span>':''}</h3>${stale?`<div class="flag">Sin actualizar desde hace ${o.age>=120?fmt(o.age/60,0)+' h':fmt(o.age,0)+' min'}</div>`:''}<div class="qflag" data-k="${esc(s.key)}"></div><div class="t">${fmt(o.t)}°</div>${o.itDay?`<span class="small mut">Media del ${esc(fdate(o.itDay))} (InfoRiego publica con ~2 días de retraso)</span>`:''}<dl><dt>Máx / mín ${o.lbl}</dt><dd>${fmt(o.max)}° / ${fmt(o.min)}°</dd><dt>Lluvia ${o.lbl}</dt><dd>${fmt(o.prec)} L/m²</dd>${o.eto!=null?`<dt>ET₀ (Penman-Monteith)</dt><dd>${fmt(o.eto)} L/m²</dd>`:''}${o.rate?`<dt>Intensidad ahora</dt><dd>${fmt(o.rate)} L/m²·h</dd>`:''}${o.wind!=null?`<dt>${o.windLbl||'Viento'}</dt><dd>${fmt(o.wind,0)} km/h${o.gust!=null?` (racha ${fmt(o.gust,0)})`:''}</dd>`:''}<dt>Humedad</dt><dd>${fmt(o.hr,0)} %</dd>${o.pres!=null?`<dt>Presión</dt><dd>${fmt(o.pres,0)} hPa${o.pres3!=null?` (${o.pres3>0?'+':''}${fmt(o.pres3)} en 3 h)`:''}</dd>`:''}${o.frio!=null?`<dt>Horas &lt; 7 °C (24 h)</dt><dd>${o.frio}</dd>`:''}<dt>Actualizado</dt><dd>${esc(o.hora)}</dd></dl>${o.link?`<p class="small" style="margin:8px 0 0"><a href="${esc(o.link)}" target="_blank" rel="noopener">Ver en Wunderground</a></p>`:''}`;
-    }catch(e){state.nowObs[s.key]=null;el.innerHTML=`<h3>${esc(s.nombre)}</h3><span class="mut small">No disponible (${esc(/WU_KEY/.test(e.message)?'falta la clave de Wunderground en el Worker':e.message)})</span>${s.src==='wu'?`<p class="small" style="margin:8px 0 0"><a href="${esc(wuLink(s.id))}" target="_blank" rel="noopener">Ver sus datos en Wunderground</a></p>`:''}`}
+      el.innerHTML=`<h3>${esc(s.nombre)}</h3>${stale?`<div class="flag">Sin actualizar desde hace ${o.age>=120?fmt(o.age/60,0)+' h':fmt(o.age,0)+' min'}</div>`:''}<div class="qflag" data-k="${esc(s.key)}"></div><div class="t">${fmt(o.t)}°</div>${o.itDay?`<span class="small mut">Media del ${esc(fdate(o.itDay))} (InfoRiego publica con ~2 días de retraso)</span>`:''}<dl><dt>Máx / mín ${o.lbl}</dt><dd>${fmt(o.max)}° / ${fmt(o.min)}°</dd><dt>Lluvia ${o.lbl}</dt><dd>${fmt(o.prec)} L/m²</dd>${o.eto!=null?`<dt>ET₀ (Penman-Monteith)</dt><dd>${fmt(o.eto)} L/m²</dd>`:''}${o.rate?`<dt>Intensidad ahora</dt><dd>${fmt(o.rate)} L/m²·h</dd>`:''}${o.wind!=null?`<dt>${o.windLbl||'Viento'}</dt><dd>${fmt(o.wind,0)} km/h${o.gust!=null?` (racha ${fmt(o.gust,0)})`:''}</dd>`:''}<dt>Humedad</dt><dd>${fmt(o.hr,0)} %</dd>${o.pres!=null?`<dt>Presión</dt><dd>${fmt(o.pres,0)} hPa${o.pres3!=null?` (${o.pres3>0?'+':''}${fmt(o.pres3)} en 3 h)`:''}</dd>`:''}${o.frio!=null?`<dt>Horas &lt; 7 °C (24 h)</dt><dd>${o.frio}</dd>`:''}<dt>Actualizado</dt><dd>${esc(o.hora)}</dd></dl>`;
+    }catch(e){state.nowObs[s.key]=null;el.innerHTML=`<h3>${esc(s.nombre)}</h3><span class="mut small">No disponible (${esc(/WU_KEY/.test(e.message)?'falta una clave en el Worker':e.message)})</span>`}
   }
   const rain={},temp={};sts.forEach(s=>{const o=state.nowObs[s.key];if(o&&o.age!=null&&!o.itDay&&o.age<=90&&o.lbl==='hoy'){rain[s.key]=o.prec;temp[s.key]=o.t}});
   const bad=suspect(rain),badT=new Set([...suspect(temp)].filter(k=>Math.abs(temp[k]-median(Object.values(temp)))>4));
@@ -816,7 +817,7 @@ $('stList').addEventListener('click',async e=>{
   if(e.target.id!=='addWu')return;const id=e.target.dataset.id;e.target.textContent='Comprobando…';
   try{const c=await getJSON('/wu/v2/pws/observations/current?'+wuQ(id)),ob=((c&&c.observations)||[])[0];if(!ob)throw new Error('no encontrada o sin datos');
     const st={id,nombre:ob.neighborhood||id,lat:ob.lat,lon:ob.lon};const man=LS.get('wuman',[]);man.push(st);LS.set('wuman',man);
-    state.stations.push({...st,src:'wu',key:'W:'+id});if(state.sel.length<MAXST){state.sel.push('W:'+id);saveSel()}$('q').value='';renderList()}
+    state.stations.push({...st,nombre:cleanName(st.nombre),src:'wu',key:'W:'+id});if(state.sel.length<MAXST){state.sel.push('W:'+id);saveSel()}$('q').value='';renderList()}
   catch(err){e.target.textContent='No se pudo añadir: '+err.message}
 });
 document.querySelectorAll('[data-src]').forEach(b=>b.addEventListener('click',()=>{state.srcTab=b.dataset.src;document.querySelectorAll('[data-src]').forEach(x=>x.setAttribute('aria-pressed',x===b));renderList()}));
@@ -1302,12 +1303,12 @@ function renderMap(){
   for(const s of state.stations){
     if(s.lat==null||isNaN(s.lat)||!(state.cfg.demo||inZone(s)))continue;
     const on=state.sel.includes(s.key);
-    if(!on){L.circleMarker([s.lat,s.lon],{radius:5,color:'#6b7c89',weight:1,fillColor:'#9fb0bd',fillOpacity:.8}).bindPopup(`<b>${esc(s.nombre)}</b><br>${SRCL[s.src]} · ${esc(s.id)}<br><button type="button" data-add="${esc(s.key)}">Añadir a mis estaciones</button>`).addTo(LAYER);continue}
+    if(!on){L.circleMarker([s.lat,s.lon],{radius:5,color:'#6b7c89',weight:1,fillColor:'#9fb0bd',fillOpacity:.8}).bindPopup(`<b>${esc(s.nombre)}</b><br><button type="button" data-add="${esc(s.key)}">Añadir a mis estaciones</button>`).addTo(LAYER);continue}
     let txt='–',cl='';
     if(state.mapView==='rain'){const t=res.get(s.key);txt=t&&t.nP?fmt(t.lluvia)+' L'+(badP.has(s.key)?' · dudoso':''):'sin datos';if(badP.has(s.key))cl='warnb'}
     else if(state.mapView==='now'){const v=state.nowVals[s.key];txt=v!=null?fmt(v)+'°':'–';cl=v!=null&&v<0?'cold':'hot'}
     else{const f=state.fc[s.key];txt=f?fmt(f.daily.reduce((a,d)=>a+(d.prec||0),0))+' L':'–'}
-    L.marker([s.lat,s.lon],{icon:L.divIcon({className:'',html:`<span class="mlab ${cl}"><small style="font-weight:500;color:var(--mut)">${esc(s.nombre.replace(/\s*\(.*$/,"").split(/,| de /)[0].slice(0,18))}</small> ${esc(txt)}</span>`,iconSize:[0,0]})}).bindPopup(`<b>${esc(s.nombre)}</b><br>${SRCL[s.src]} · ${esc(s.id)}`).addTo(LAYER);
+    L.marker([s.lat,s.lon],{icon:L.divIcon({className:'',html:`<span class="mlab ${cl}"><small style="font-weight:500;color:var(--mut)">${esc(s.nombre.replace(/\s*\(.*$/,"").split(/,| de /)[0].slice(0,18))}</small> ${esc(txt)}</span>`,iconSize:[0,0]})}).bindPopup(`<b>${esc(s.nombre)}</b>`).addTo(LAYER);
   }
 }
 document.querySelectorAll('[data-mv]').forEach(b=>b.addEventListener('click',()=>{state.mapView=b.dataset.mv;document.querySelectorAll('[data-mv]').forEach(x=>x.setAttribute('aria-pressed',x===b));renderMap()}));
@@ -1438,6 +1439,16 @@ async function learnTick(){
   if(!state.cfg.demo){await storePull();const add=logPredictions();if(add&&Object.keys(add).length)storePush({log:add});await fetchObs()}
   renderLearn();learnRefit();
 }
+/* estaciones Wunderground que se añaden siempre (con clave) */
+const WU_EXTRA=['ITRTOL10','IOLMED10','ITORRESA2','IPEDRO18','IVILLA964'];
+async function ensureWuExtra(){
+  if(state.cfg.demo||!(state.srv&&state.srv.wuKey))return;const done=LS.get('wuExtraSel',[]);let ch=false;
+  for(const id of WU_EXTRA){const k='W:'+id;
+    if(!state.stations.some(s=>s.key===k)){try{const c=await getJSON('/wu/v2/pws/observations/current?'+wuQ(id)),ob=((c&&c.observations)||[])[0];if(!ob)continue;
+      const st={id,nombre:ob.neighborhood||id,lat:ob.lat,lon:ob.lon};const man=LS.get('wuman',[]);if(!man.some(x=>x.id===id)){man.push(st);LS.set('wuman',man)}state.stations.push({...st,nombre:cleanName(st.nombre),src:'wu',key:k})}catch(e){continue}}
+    if(!done.includes(id)){if(!state.sel.includes(k)&&state.sel.length<MAXST)state.sel.push(k);done.push(id);ch=true}}
+  if(ch){LS.set('wuExtraSel',done);saveSel()}
+}
 async function boot(){
   $('demoBar').hidden=!state.cfg.demo;
   state.srv=null;if(!state.cfg.demo){try{const r=await fetch(base()+'/ping');state.srv=await r.json()}catch(e){}}
@@ -1454,6 +1465,7 @@ async function boot(){
     const wu=fx&&state.wuOn?null:state.stations.filter(s=>s.src==='wu'&&state.cfg.demo).map(s=>({k:s.key,d:dist(LOC().lat,LOC().lon,s.lat,s.lon)})).sort((a,b)=>a.d-b.d)[0];
     if(wu)state.sel.push(wu.k);saveSel();
   }
+  try{await ensureWuExtra()}catch(e){}
   renderChips();await run();if($('per').value!=='hoy')renderNow();else{try{renderMap()}catch(e){}}await renderFc();learnTick();
 }
 let lastNow=Date.now();
