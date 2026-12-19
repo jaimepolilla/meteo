@@ -96,7 +96,6 @@ header button{background:transparent;color:#eaf3f9;border-color:#2f5670}
         <div style="flex:1"><label for="d2">Hasta</label><input type="date" id="d2"></div>
       </div>
       <label class="chk" id="prevLbl"><input type="checkbox" id="prev" checked> Comparar con el año anterior</label>
-      <button id="btnSt" type="button">Estaciones</button>
       <button id="btnGo" type="button" class="pri">Calcular</button>
     </div>
     <div id="chips" hidden></div>
@@ -143,6 +142,13 @@ header button{background:transparent;color:#eaf3f9;border-color:#2f5670}
     <div id="favBar" class="favs" role="group" aria-label="Localidades favoritas"></div>
     <div id="campo" style="margin-top:10px"></div>
     <p class="small mut" id="campoNota"></p>
+  </div>
+</section>
+<section id="favFcSec" style="padding-top:4px">
+  <div class="wrap">
+    <h2 style="margin:0">Previsión por días</h2>
+    <p class="small mut" style="margin:4px 0 0">Tus localidades favoritas, los próximos 7 días. Máxima / mínima, litros y probabilidad de lluvia.</p>
+    <div id="favFc"></div>
   </div>
 </section>
 <section>
@@ -208,11 +214,17 @@ header button{background:transparent;color:#eaf3f9;border-color:#2f5670}
 .fd .bar i{display:block;height:100%;background:var(--rain)}
 .fd small{color:var(--mut);font-size:13px;display:block}
 .fd.frost{border-color:var(--cold)}
+#favFc .ff{margin-top:12px}
+#favFc .ff h3{margin:0 0 6px;font-size:17px}
+#favFc .row{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+#favFc .fd .ic{font-size:22px;line-height:1.2}
+#favFc .fd .adj{font-size:11px;color:var(--mut)}
+@media(max-width:760px){#favFc .row{grid-template-columns:repeat(7,minmax(84px,1fr));overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:4px}}
 #fcSum{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:6px}
 #fcSum b{font-family:"Barlow Condensed",sans-serif;font-size:30px;color:var(--rain);margin-right:4px}
 @media(max-width:760px){#fcDays{grid-template-columns:repeat(7,minmax(92px,1fr));overflow-x:auto;scroll-snap-type:x mandatory}.fd{scroll-snap-align:start}}
 </style>
-<section>
+<section id="hrSec" hidden>
   <div class="wrap">
     <div style="display:flex;justify-content:space-between;align-items:end;gap:10px;flex-wrap:wrap">
       <h2>Hora a hora y previsión</h2>
@@ -339,6 +351,9 @@ code{overflow-wrap:anywhere;background:var(--soft);padding:1px 5px;border-radius
       <button type="button" id="btnClear">Borrar caché</button>
     </div>
     <p id="cfgMsg" class="small" role="status"></p>
+    <h3 style="margin:16px 0 6px">Estaciones</h3>
+    <p class="small mut" style="margin:0 0 8px">Elige las estaciones que usa la app (hasta 20).</p>
+    <button id="btnSt" type="button">Elegir estaciones</button>
     <h3 style="margin:16px 0 6px">Calibración local (Tórtoles)</h3>
     <p class="small mut" style="margin:0 0 8px">Compara lo que mide la estación de Tórtoles con lo que predijeron los modelos esos mismos días, y corrige las heladas. Ya incluye abril y mayo de 2025 y de enero a diciembre de 2026. Para añadir meses: en Wunderground (estación ITRTOL10) pulsa Table → Month, copia la tabla y pégala aquí.</p>
     <div id="calibRes" class="small" style="background:var(--soft);border-radius:10px;padding:10px;margin-bottom:8px"></div>
@@ -629,7 +644,7 @@ async function run(){
       res.push(r);
     }
   }catch(e){setStatus('No se pudieron descargar los datos: '+e.message+'. Revisa el proxy en Ajustes.');return}
-  state.res={a,b,cmp,res};$('daySec').hidden=false;$('tblNote').hidden=false;$('rainLbl').textContent='Lluvia acumulada (L/m²)';
+  state.res={a,b,cmp,res};$('res').hidden=false;$('daySec').hidden=false;$('tblNote').hidden=false;$('rainLbl').textContent='Lluvia acumulada (L/m²)';
   if(typeof renderMap==='function')setTimeout(renderMap);
   setStatus(`Periodo: ${fdate(a)} – ${fdate(b)} · ${nDays(a,b)} días`);
   render();
@@ -655,7 +670,7 @@ async function bg30(sts){/* en segundo plano: últimos 30 días para la correcci
 }
 function renderToday(){
   const R=state.res;if(!R||!R.hoy)return;const c=chartColors();
-  $('daySec').hidden=true;$('tblNote').hidden=true;$('rainLbl').textContent='Lluvia de hoy por estación (L/m²)';
+  $('daySec').hidden=true;$('tblNote').hidden=true;$('res').hidden=true;$('rainLbl').textContent='Lluvia de hoy por estación (L/m²)';
   const ok=R.res.filter(r=>r.o),near=ok.filter(r=>r.o.prec!=null).map(r=>({r,d:r.st.lat==null?999:dist(LOC().lat,LOC().lon,r.st.lat,r.st.lon)})).sort((a,b)=>a.d-b.d)[0],m=near&&near.r;
   const hoyTxt=new Date().toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'});
   $('heroSub').textContent='Hoy, '+hoyTxt+(m&&m.o.hora?` · dato de las ${m.o.hora}`:'');
@@ -811,7 +826,7 @@ const dSt=$('dlgSt'),dCfg=$('dlgCfg');
 function openSt(){renderList();try{dSt.showModal()}catch(e){dSt.setAttribute('open','')}}
 document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>b.closest('dialog').close()));
 dSt.addEventListener('close',()=>{renderChips();run();if($('per').value!=='hoy')renderNow();renderFc()});
-$('btnSt').addEventListener('click',openSt);
+$('btnSt').addEventListener('click',()=>{try{dCfg.close()}catch(e){}openSt()});
 $('q').addEventListener('input',renderList);
 $('stList').addEventListener('click',async e=>{
   if(e.target.id!=='addWu')return;const id=e.target.dataset.id;e.target.textContent='Comprobando…';
@@ -915,7 +930,24 @@ async function renderFc(){
     const now=hourKey(new Date()),n24=f.hourly.filter(h=>h.t>now).slice(0,24).reduce((a,h)=>a+(h.prec||0),0),tot=f.daily.reduce((a,d)=>a+(d.prec||0),0),hel=f.daily.filter(d=>d.tmin<0).length;
     return`<tr><td>${esc(s.nombre)}</td><td>${fmt(n24)}</td><td>${fmt(tot)}</td><td>${fmt(Math.min(...f.daily.map(d=>d.tmin)))}°</td><td>${fmt(Math.max(...f.daily.map(d=>d.tmax)))}°</td><td>${hel}</td><td>${fmt(Math.max(...f.daily.map(d=>d.wind||0)),0)} km/h</td></tr>`});
   $('fcTbl').innerHTML=`<thead><tr><th>Estación</th><th>Lluvia próx. 24 h</th><th>Lluvia 7 días</th><th>Mín. prevista</th><th>Máx. prevista</th><th>Días de helada</th><th>Viento máx.</th></tr></thead><tbody>${rows.join('')}</tbody>`;
+  try{await renderFavFc()}catch(e){}
   await renderHour();renderMap();
+}
+async function renderFavFc(){
+  const el=$('favFc');if(!el)return;const favs=FAVS().length?FAVS():[LOC()];const td=ymd(new Date());
+  const out=[];
+  for(const x of favs){const st={key:'F:'+x.nombre,id:'F'+x.nombre,nombre:x.nombre,lat:x.lat,lon:x.lon,alt:800,src:'loc'};
+    let f=null;try{f=x.nombre===LOC().nombre&&state.fc[locSt().key]?state.fc[locSt().key]:await forecast(st)}catch(e){}
+    if(!f){out.push(`<div class="ff"><h3>${esc(x.nombre)}</h3><p class="small mut">Sin previsión ahora mismo.</p></div>`);continue}
+    const near=mosNear(st),MM=x.nombre===LOC().nombre?state.mm[locSt().key]:null;
+    const cells=f.daily.slice(0,7).map(d=>{
+      const hs=f.hourly.filter(q=>q.t>=`${d.fecha}T09:00`&&q.t<=`${d.fecha}T18:00`),cl=hs.length?hs.reduce((a,q)=>a+(q.cloud||0),0)/hs.length:50;
+      let tx=d.tmax,tn=d.tmin,pr=d.prob!=null?d.prob/100:null,adj=false;
+      if(near){const m=mosDay(f,MM,d.fecha);if(m){if(m.tmax!=null)tx=m.tmax;if(m.tmin!=null)tn=m.tmin;if(m.pRain!=null)pr=m.pRain;adj=true}}
+      const p=d.prec||0,ic=p>=1?(tx<2?'🌨️':'🌧️'):p>=.2?'🌦️':cl<30?'☀️':cl<70?'⛅':'☁️';
+      return`<div class="fd${tn!=null&&tn<0?' frost':''}"><b>${esc(DOW(d.fecha))}</b><div class="ic" aria-hidden="true">${ic}</div><div class="tt"><span class="mx">${fmt(tx,0)}°</span> <span class="mn">${fmt(tn,0)}°</span></div><span class="rr">${fmt(p)} L</span><small>${pr!=null?pct(pr):'–'} lluvia${tn!=null&&tn<0?' · helada':''}</small>${adj?'<span class="adj">ajustado</span>':''}</div>`}).join('');
+    out.push(`<div class="ff"><h3>${esc(x.nombre)}</h3><div class="row">${cells}</div></div>`)}
+  el.innerHTML=out.join('')+(favs.some(x=>mosNear({lat:x.lat,lon:x.lon}))?'<p class="small mut" style="margin:8px 0 0">«Ajustado»: corregido con el modelo local de Tórtoles (hasta 10 km).</p>':'');
 }
 async function renderHour(){
   const st=stByKey($('hrStation').value);if(!st)return;const f=state.fc[st.key];const c=chartColors();
@@ -1265,13 +1297,13 @@ async function openLoc(){if(!state.munis.length)await loadMunis();$('qLoc').valu
 $('qLoc').addEventListener('input',renderLocList);
 $('locList').addEventListener('click',e=>{const b=e.target.closest('[data-star]');if(!b)return;e.preventDefault();const m=state.munis[+b.dataset.star];if(!m)return;
   let f=FAVS();if(f.some(x=>x.nombre===m.nombre)){f=f.filter(x=>x.nombre!==m.nombre)}else f.push({id:m.id||null,nombre:m.nombre,lat:m.lat,lon:m.lon,aprox:!!m.aprox});
-  LS.set('favs',f);renderLocList();renderFavs()});
+  LS.set('favs',f);renderLocList();renderFavs();renderFavFc()});
 function renderFavs(){
   const el=$('favBar');if(!el)return;const f=FAVS(),cur=LOC().nombre;
   el.innerHTML=f.map((x,i)=>`<button type="button" data-fv="${i}" class="${x.nombre===cur?'on':''}" aria-pressed="${x.nombre===cur}">${esc(x.nombre)}</button>`).join('')+
     (f.some(x=>x.nombre===cur)?'':`<button type="button" data-fvadd="1">☆ Guardar ${esc(cur)}</button>`)+(f.length?'':'<span class="small mut">Marca localidades con ☆ en «Cambiar localidad» para tenerlas aquí.</span>');
   el.querySelectorAll('[data-fv]').forEach(b=>b.onclick=()=>{const x=f[+b.dataset.fv];if(!x||x.nombre===cur)return;state.loc={...x};LS.set('loc',state.loc);renderFavs();renderFc();renderMap()});
-  const ad=el.querySelector('[data-fvadd]');if(ad)ad.onclick=()=>{const g=FAVS();g.push({...LOC()});LS.set('favs',g);renderFavs()};
+  const ad=el.querySelector('[data-fvadd]');if(ad)ad.onclick=()=>{const g=FAVS();g.push({...LOC()});LS.set('favs',g);renderFavs();renderFavFc()};
 }
 $('locList').addEventListener('change',e=>{const m=state.munis[+e.target.dataset.i];if(!m)return;state.loc={id:m.id||null,nombre:m.nombre,lat:m.lat,lon:m.lon,aprox:!!m.aprox};LS.set('loc',state.loc);$('dlgLoc').close();renderFavs();renderFc();renderMap()});
 /* ---------- mapa ---------- */
