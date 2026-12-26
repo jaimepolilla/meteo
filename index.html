@@ -134,6 +134,12 @@ header button{background:transparent;color:#eaf3f9;border-color:#2f5670}
 .d-ok{background:#2f9e44}.d-warn{background:#f08c00}.d-bad{background:#e03131}
 
 </style>
+<section id="favSumSec" style="padding-top:4px">
+  <div class="wrap">
+    <h2 style="margin:0">Resumen de la previsión</h2>
+    <div id="favSum" class="fsum"></div>
+  </div>
+</section>
 <section style="padding-top:4px">
   <div class="wrap">
     <div style="display:flex;justify-content:space-between;align-items:end;gap:10px;flex-wrap:wrap">
@@ -215,6 +221,13 @@ header button{background:transparent;color:#eaf3f9;border-color:#2f5670}
 .fd .bar i{display:block;height:100%;background:var(--rain)}
 .fd small{color:var(--mut);font-size:13px;display:block}
 .fd.frost{border-color:var(--cold)}
+#favSum{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;margin-top:10px}
+#favSum .sc{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+#favSum .sc h3{margin:0 0 4px;font-size:18px;display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+#favSum .sc h3 small{font-weight:400;color:var(--mut);font-size:13px}
+#favSum .sc p{margin:6px 0 0;font-size:15px;line-height:1.45}
+#favSum .sc .tag{display:inline-block;font-size:12px;font-weight:600;border-radius:999px;padding:2px 8px;margin:6px 6px 0 0;background:var(--soft)}
+#favSum .sc .tag.bad{background:#ffe3e3;color:#a61e1e}#favSum .sc .tag.warn{background:#fff3bf;color:#7a5600}#favSum .sc .tag.ok{background:#d3f9d8;color:#1b5e20}
 #favFc .ff{margin-top:12px}
 #favFc .ff h3{margin:0 0 6px;font-size:17px}
 #favFc .row{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
@@ -945,13 +958,40 @@ async function renderFc(){
   try{await renderFavFc()}catch(e){}
   await renderHour();renderMap();
 }
+function favSummary(x,f,near,MM){
+  const td=ymd(new Date()),tm=addDays(td,1),D=f.daily.slice(0,7),dd=d=>D.find(q=>q.fecha===d);
+  const day=(d)=>{const q=dd(d);if(!q)return null;const hs=f.hourly.filter(z=>z.t>=`${d}T09:00`&&z.t<=`${d}T18:00`),cl=hs.length?hs.reduce((a,z)=>a+(z.cloud||0),0)/hs.length:50,
+    wd=f.hourly.filter(z=>z.t.startsWith(d)),wmx=wd.length?Math.max(...wd.map(z=>z.wind||0)):null,gmx=wd.length?Math.max(...wd.map(z=>z.gust||0)):null;
+    let tx=q.tmax,tn=q.tmin,pr=q.prob!=null?q.prob/100:null;if(near){const m=mosDay(f,MM,d);if(m){if(m.tmax!=null)tx=m.tmax;if(m.tmin!=null)tn=m.tmin;if(m.pRain!=null)pr=m.pRain}}
+    const p=q.prec||0,sky=p>=1?(tx<2?'nieve':'lluvia'):p>=.2?'chubascos débiles':cl<30?'despejado':cl<70?'nubes y claros':'cubierto';return{d,tx,tn,pr,p,sky,wmx,gmx}};
+  const T=day(td),M=day(tm);if(!T)return'';
+  const now=hourKey(new Date()),rest=f.hourly.filter(z=>z.t>now&&z.t.startsWith(td)),pRest=rest.reduce((a,z)=>a+(z.prec||0),0);
+  // esta noche: mínima de mañana por la mañana
+  const tonight=M?M.tn:null,sd=near?MOS.sd.tmin[1]:1.8,pf=tonight!=null?PHI((0-tonight)/sd):null;
+  const W=D.map(q=>day(q.fecha)).filter(Boolean),wet=W.filter(z=>z.p>=1),frost=W.filter(z=>z.d!==td&&z.tn!=null&&z.tn<=0),good=W.filter(z=>z.d!==td&&z.p<.2&&(z.wmx??0)<15&&!(z.tn!=null&&z.tn<-3)),tot=W.reduce((a,z)=>a+z.p,0);
+  const a3=W.slice(0,3).reduce((a,z)=>a+z.tx,0)/Math.max(1,W.slice(0,3).length),b4=W.slice(3).length?W.slice(3).reduce((a,z)=>a+z.tx,0)/W.slice(3).length:a3,trend=b4-a3>2?'subiendo':a3-b4>2?'bajando':'estables';
+  const nm=q=>DOW(q.d).replace(/\s\d+$/,'');
+  const st=state.sel.map(stByKey).filter(s=>s&&s.lat!=null&&dist(s.lat,s.lon,x.lat,x.lon)<=6).map(s=>({s,o:state.nowObs&&state.nowObs[s.key]})).filter(z=>z.o&&z.o.lbl==='hoy'&&!z.o.itDay).sort((a,b)=>dist(a.s.lat,a.s.lon,x.lat,x.lon)-dist(b.s.lat,b.s.lon,x.lat,x.lon))[0];
+  const tags=[];
+  if(pf!=null){if(pf>=.6)tags.push(['bad',`Helada esta noche (${pct(pf)})`]);else if(pf>=.2)tags.push(['warn',`Posible helada esta noche (${pct(pf)})`]);else tags.push(['ok','Sin helada esta noche'])}
+  if(pRest>=1)tags.push(['warn',`Lluvia el resto de hoy: ${fmt(pRest)} L`]);
+  if((T.gmx??0)>=40)tags.push(['bad',`Rachas fuertes hoy: ${fmt(T.gmx,0)} km/h`]);
+  if(good.length)tags.push(['ok',`Días buenos para tratar o labrar: ${good.slice(0,3).map(nm).join(', ')}`]);
+  const txt=[];
+  txt.push(`<b>Hoy</b>: ${T.sky}, máxima de ${fmt(T.tx,0)}° y mínima de ${fmt(T.tn,0)}°${T.p>=.2?`, ${fmt(T.p)} L (${T.pr!=null?pct(T.pr):'–'} de probabilidad)`:T.pr!=null&&T.pr>=.3?`, ${pct(T.pr)} de probabilidad de lluvia`:''}${T.wmx!=null?`; viento de hasta ${fmt(T.wmx,0)} km/h${T.gmx?` con rachas de ${fmt(T.gmx,0)}`:''}`:''}.`);
+  if(st)txt.push(`<b>Ahora</b> (${esc(st.s.nombre)}, ${esc(st.o.hora||'')}): ${fmt(st.o.t)}°${st.o.prec!=null?`, ${fmt(st.o.prec)} L caídos hoy`:''}${st.o.hr!=null?`, humedad ${fmt(st.o.hr,0)} %`:''}.`);
+  if(M)txt.push(`<b>Esta noche</b>: mínima de ${fmt(tonight,0)}°${pf!=null?pf>=.6?', helada probable':pf>=.2?', riesgo de helada débil':', sin helada':''}. <b>Mañana</b>: ${M.sky}, ${fmt(M.tx,0)}°/${fmt(M.tn,0)}°${M.p>=.2?`, ${fmt(M.p)} L`:''}${M.pr!=null?` (${pct(M.pr)} lluvia)`:''}.`);
+  txt.push(`<b>Semana</b>: ${tot>=.5?`${fmt(tot)} L en total, lluvia el ${wet.length?wet.map(nm).join(', '):'–'}`:'sin lluvia apreciable'}; ${frost.length?`helada ${frost.length===1?'una noche':frost.length+' noches'} (${frost.map(nm).join(', ')})`:'sin heladas'}; temperaturas ${trend}.`);
+  return`<div class="sc"><h3>${esc(x.nombre)}${near?'<small>ajustado a Tórtoles</small>':''}</h3>${txt.map(t=>`<p>${t}</p>`).join('')}<div>${tags.map(([c,t])=>`<span class="tag ${c}">${esc(t)}</span>`).join('')}</div></div>`;
+}
 async function renderFavFc(){
   const el=$('favFc');if(!el)return;const favs=FAVS().length?FAVS():[LOC()];const td=ymd(new Date());
-  const out=[];
+  const out=[],sum=[];
   for(const x of favs){const st={key:'F:'+x.nombre,id:'F'+x.nombre,nombre:x.nombre,lat:x.lat,lon:x.lon,alt:800,src:'loc'};
     let f=null;try{f=x.nombre===LOC().nombre&&state.fc[locSt().key]?state.fc[locSt().key]:await forecast(st)}catch(e){}
     if(!f){out.push(`<div class="ff"><h3>${esc(x.nombre)}</h3><p class="small mut">Sin previsión ahora mismo.</p></div>`);continue}
     const near=mosNear(st),MM=x.nombre===LOC().nombre?state.mm[locSt().key]:null;
+    try{sum.push(favSummary(x,f,near,MM))}catch(e){}
     const cells=f.daily.slice(0,7).map(d=>{
       const hs=f.hourly.filter(q=>q.t>=`${d.fecha}T09:00`&&q.t<=`${d.fecha}T18:00`),cl=hs.length?hs.reduce((a,q)=>a+(q.cloud||0),0)/hs.length:50;
       let tx=d.tmax,tn=d.tmin,pr=d.prob!=null?d.prob/100:null,adj=false;
@@ -959,6 +999,7 @@ async function renderFavFc(){
       const p=d.prec||0,ic=p>=1?(tx<2?'🌨️':'🌧️'):p>=.2?'🌦️':cl<30?'☀️':cl<70?'⛅':'☁️';
       return`<div class="fd${tn!=null&&tn<0?' frost':''}"><b>${esc(DOW(d.fecha))}</b><div class="ic" aria-hidden="true">${ic}</div><div class="tt"><span class="mx">${fmt(tx,0)}°</span> <span class="mn">${fmt(tn,0)}°</span></div><span class="rr">${fmt(p)} L</span><small>${pr!=null?pct(pr):'–'} lluvia${tn!=null&&tn<0?' · helada':''}</small>${adj?'<span class="adj">ajustado</span>':''}</div>`}).join('');
     out.push(`<div class="ff"><h3>${esc(x.nombre)}</h3><div class="row">${cells}</div></div>`)}
+  if($('favSum'))$('favSum').innerHTML=sum.join('')||'<p class="small mut">Sin previsión ahora mismo.</p>';
   el.innerHTML=out.join('')+(favs.some(x=>mosNear({lat:x.lat,lon:x.lon}))?'<p class="small mut" style="margin:8px 0 0">«Ajustado»: corregido con el modelo local de Tórtoles (hasta 10 km).</p>':'');
 }
 async function renderHour(){
@@ -1460,9 +1501,9 @@ function renderLearn(){
   const rn=sc.filter(x=>x.p.pr!=null),rOk=rn.filter(x=>(x.p.pr>=.5)===((x.o[2]||0)>=1)).length;
   const cell=v=>v==null?'–':fmt(v,0)+'°';
   const conf=r=>r.o?`<span>${cell(r.o[1])} / ${cell(r.o[0])} · ${fmt(r.o[2]??0)} L</span> <small class="mut">${r.src==='wu'?'estación':r.src==='manual'?'confirmado':'importado'}</small>`:
-    `<span style="display:inline-flex;gap:4px;flex-wrap:wrap;align-items:center"><input aria-label="Mínima medida el ${esc(fdate(r.d))}" data-lv="tn" data-d="${r.d}" inputmode="decimal" placeholder="mín" style="width:58px;min-height:36px">
-     <input aria-label="Máxima medida" data-lv="tx" data-d="${r.d}" inputmode="decimal" placeholder="máx" style="width:58px;min-height:36px"><input aria-label="Litros" data-lv="p" data-d="${r.d}" inputmode="decimal" placeholder="L" style="width:52px;min-height:36px">
-     <button type="button" data-save="${r.d}" style="min-height:36px">Guardar</button></span>`;
+    `<span style="display:inline-flex;gap:4px;flex-wrap:wrap;align-items:center"><input aria-label="Mínima medida el ${esc(fdate(r.d))}" data-lv="tn" data-d="${r.d}" inputmode="text" autocomplete="off" placeholder="mín °C" style="width:66px;min-height:36px">
+     <input aria-label="Máxima medida" data-lv="tx" data-d="${r.d}" inputmode="text" autocomplete="off" placeholder="máx °C" style="width:66px;min-height:36px"><input aria-label="Litros" data-lv="p" data-d="${r.d}" inputmode="decimal" autocomplete="off" placeholder="litros" style="width:60px;min-height:36px">
+     <button type="button" data-save="${r.d}" style="min-height:36px">Guardar</button><span class="small" data-msg="${r.d}" role="status" style="flex-basis:100%;color:var(--hot)"></span></span>`;
   const ok=r=>{if(!r.o||!r.p||r.p.tn==null)return'';const e=r.p.tn-r.o[1];return` <i class="dot d-${Math.abs(e)<=1.5?'ok':Math.abs(e)<=3?'warn':'bad'}" title="error ${fmt(e)} °C"></i>`};
   const last=LS.get('mosCoef',null);
   $('learnSt').textContent=`Modelo: ${MOS.n} días${last&&last.date?` · revisado ${fdate(last.date)}`:''}`;
@@ -1473,8 +1514,14 @@ function renderLearn(){
    <div class="small" style="margin-top:8px">${sc.length?`<b>Últimos ${sc.length} días comprobados</b> (predicción a 1 día): mínima con ${fmt(eN)} °C de error${eR!=null?` (sin ajustar habría sido ${fmt(eR)} °C)`:''}, máxima ${fmt(eX)} °C. Heladas: ${fr.length?`avisó de ${frH} de ${fr.length}`:'ninguna medida'}${frF?`, ${frF} falsas alarmas`:''}. Lluvia: acertó si llovía o no ${rOk} de ${rn.length} días.`:'Aún no hay días comprobados: la app empieza a guardar sus predicciones desde hoy y las compara cuando hay medida.'}</div>
    <div class="small mut" style="margin-top:6px">${esc(LS.get('mosRefitMsg','')||'')} ${state.wuOn?'Lo medido se lee solo de la estación cada vez que abres la app.':srvStore()?'Lo medido llega del almacén del Worker.':''}</div>
    <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button type="button" id="btnRefit">Recalcular el modelo ahora</button><span id="refitMsg" class="small" role="status"></span></div></div>`;
-  el.querySelectorAll('[data-save]').forEach(b=>b.addEventListener('click',async()=>{const d=b.dataset.save,g=k=>{const i=el.querySelector(`[data-lv="${k}"][data-d="${d}"]`);const v=parseFloat(String(i.value).replace(',','.'));return isNaN(v)?null:v};
-    const tn=g('tn'),tx=g('tx'),p=g('p')??0;if(tn==null||tx==null||tn>tx||tn<-30||tx>50){b.textContent='Revisa';return}
+  el.querySelectorAll('[data-save]').forEach(b=>b.addEventListener('click',async()=>{const d=b.dataset.save,msg=el.querySelector(`[data-msg="${d}"]`),say=t=>{if(msg)msg.textContent=t},
+      g=k=>{const i=el.querySelector(`[data-lv="${k}"][data-d="${d}"]`);let s=String(i.value).trim().replace(/[\u2212\u2013\u2014]/g,'-').replace(',','.').replace(/[^0-9.\-]/g,'');if(!s||s==='-'||s==='.')return null;const v=parseFloat(s);return isNaN(v)?null:v};
+    let tn=g('tn'),tx=g('tx');const p=Math.max(0,g('p')??0);
+    if(tn==null&&tx==null){say('Escribe la mínima y la máxima del día (los litros son opcionales).');return}
+    if(tn==null){say('Falta la mínima. Si fue bajo cero, escríbela con el signo menos, por ejemplo -2,5.');return}
+    if(tx==null){say('Falta la máxima del día.');return}
+    if(tn>tx)[tn,tx]=[tx,tn];
+    if(tn<-30||tx>50||p>300){say('Algún valor parece fuera de lo normal: revisa que estén en °C y litros.');return}
     obsSet(d,tx,tn,p,'manual');storePush({obs:{[d]:[tx,tn,p]},src:{[d]:'manual'}});renderLearn();learnRefit()}));
   $('btnRefit').onclick=async()=>{if(state.cfg.demo){$('refitMsg').textContent='En el modo demostración no se recalcula.';return}$('refitMsg').textContent='Recalculando… (descarga lo que preveían los modelos esos días)';try{const r=await mosRefit(true);$('refitMsg').textContent=r.msg}catch(e){$('refitMsg').textContent='No se pudo: '+e.message}renderLearn();renderFc()};
 }
