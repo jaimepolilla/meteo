@@ -1564,7 +1564,7 @@ function syncHtml(){
   return'✓ Lo que guardas se sube a la nube y aparece en todos tus dispositivos.';
 }
 function renderLearn(){
-  const el=$('learn');if(!el)return;const P=PTS(),pt=learnPt();
+  const el=$('learn');if(!el)return;const P=PTS(),pt=learnPt(),RO=ON_SITE&&!ADMIN&&!state.cfg.token&&!state.cfg.demo;
   $('learnSec').hidden=false;$('learnTitle').textContent=`¿Acertó la app? (${pt.nombre})`;
   const data=ptData(pt),src=LS.get(PK('obsSrc',pt),{}),td=ymd(new Date());let log=LS.get(PK('mosLog',pt),{});
   if(state.cfg.demo&&pt.tort){log={};for(let k=1;k<=30;k++){const d=addDays(td,-k),o=data[d];if(!o)continue;const r=rng(hash('lg'+d)),n=()=>(r()+r()+r()-1.5)*2.4;log[d]={k1:{tn:r1(o[1]+n()),tx:r1(o[0]+n()),pr:(o[2]||0)>=1?.55+r()*.4:r()*.35,raw:r1(o[1]+2.3+n())}}}}
@@ -1575,14 +1575,14 @@ function renderLearn(){
   const fr=sc.filter(x=>x.o[1]<=0),frH=fr.filter(x=>x.p.tn!=null&&x.p.tn<=.5).length,frF=sc.filter(x=>x.o[1]>1.5&&x.p.tn!=null&&x.p.tn<=0).length;
   const rn=sc.filter(x=>x.p.pr!=null),rOk=rn.filter(x=>(x.p.pr>=.5)===((x.o[2]||0)>=1)).length;
   const cell=v=>v==null?'–':fmt(v,0)+'°';
-  const conf=r=>r.o?`<span>${cell(r.o[1])} / ${cell(r.o[0])} · ${fmt(r.o[2]??0)} L</span> <small class="mut">${r.src==='wu'?'estación':r.src==='manual'?'confirmado':'importado'}</small> <button type="button" class="lnk" data-edit="${r.d}" aria-label="Corregir el ${esc(fdate(r.d))}" style="min-height:28px">corregir</button>`:inp(r.d);
+  const conf=r=>r.o?`<span>${cell(r.o[1])} / ${cell(r.o[0])} · ${fmt(r.o[2]??0)} L</span> <small class="mut">${r.src==='wu'?'estación':r.src==='manual'?'confirmado':'importado'}</small>${RO?'':` <button type="button" class="lnk" data-edit="${r.d}" aria-label="Corregir el ${esc(fdate(r.d))}" style="min-height:28px">corregir</button>`}`:RO?'<span class="mut">pendiente</span>':inp(r.d);
   const inp=d=>`<span style="display:inline-flex;gap:4px;flex-wrap:wrap;align-items:center"><input aria-label="Mínima medida el ${esc(fdate(d))}" data-lv="tn" data-d="${d}" inputmode="text" autocomplete="off" placeholder="mín °C" style="width:66px;min-height:36px">
      <input aria-label="Máxima medida" data-lv="tx" data-d="${d}" inputmode="text" autocomplete="off" placeholder="máx °C" style="width:66px;min-height:36px"><input aria-label="Litros" data-lv="p" data-d="${d}" inputmode="decimal" autocomplete="off" placeholder="litros" style="width:60px;min-height:36px">
      <button type="button" data-save="${d}" style="min-height:36px">Guardar</button><span class="small" data-msg="${d}" role="status" style="flex-basis:100%;color:var(--hot)"></span></span>`;
   const ok=r=>{if(!r.o||!r.p||r.p.tn==null)return'';const e=r.p.tn-r.o[1];return` <i class="dot d-${Math.abs(e)<=1.5?'ok':Math.abs(e)<=3?'warn':'bad'}" title="error ${fmt(e)} °C"></i>`};
   const ws=ptStation(pt),B=ptBias(pt),own=ptCoef(pt),last=LS.get(PK('mosCoef',pt),null),nObs=Object.keys(data).length;
   $('learnSt').textContent=pt.tort?`Modelo: ${MOS.n} días${last&&last.date?` · revisado ${fdate(last.date)}`:''}`:own?`Modelo propio: ${own.n} días`:`${nObs} días medidos`;
-  const how=pt.tort?'Si falta un día, escríbelo (lo ves en Wunderground, ITRTOL10) y la app aprende de él.':ws&&state.wuOn?`Lo medido se lee solo de la estación de ${esc(ws.nombre)}; si falta un día, escríbelo.`:'Escribe lo que marcaron tu termómetro y tu pluviómetro: la app aprende de cada día que confirmes.';
+  const how=RO?'Lo medido lo confirma el responsable de la app y la previsión se ajusta sola con ello.':pt.tort?'Si falta un día, escríbelo (lo ves en Wunderground, ITRTOL10) y la app aprende de él.':ws&&state.wuOn?`Lo medido se lee solo de la estación de ${esc(ws.nombre)}; si falta un día, escríbelo.`:'Escribe lo que marcaron tu termómetro y tu pluviómetro: la app aprende de cada día que confirmes.';
   let model='';
   if(pt.tort)model='';
   else if(own)model=`<b>Modelo propio de ${esc(pt.nombre)}</b> con ${own.n} días: mínima con ${fmt(own.mae.tmin[1])} °C de error a 1 día (sin ajustar ${fmt(own.mae.tmin.raw)} °C).`;
@@ -1591,13 +1591,14 @@ function renderLearn(){
   const tabs=P.length>1?`<div role="tablist" aria-label="Población" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">${P.map(p=>`<button type="button" role="tab" aria-selected="${p.id===pt.id}" data-pt="${esc(p.id)}" class="${p.id===pt.id?'on':''}" style="min-height:36px">${esc(p.nombre)}</button>`).join('')}</div>`:'';
   el.innerHTML=`${tabs}<div class="cp ok" style="display:block">
    <div class="small mut" style="margin-bottom:6px">Mínima / máxima / lluvia: lo que predijo la app el día antes frente a lo medido en ${esc(pt.nombre)}. ${how}</div>
+   <div class="small mut" style="margin-bottom:6px">Punto: error en la mínima <i class="dot d-ok"></i> hasta 1,5 °C · <i class="dot d-warn"></i> hasta 3 °C · <i class="dot d-bad"></i> más de 3 °C. «Sin predicción guardada»: ese día antes nadie abrió la app, así que no quedó apuntado qué preveía.</div>
    <ul style="list-style:none;padding:0;margin:0">${rows.map(r=>`<li style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--line)"><b style="min-width:70px">${esc(DOW(r.d))}${ok(r)}</b>
      <span class="small">${r.p?`Previsto: ${cell(r.p.tn)} / ${cell(r.p.tx)}${r.p.pr!=null?` · lluvia ${pct(r.p.pr)}`:''}`:'<span class="mut">Sin predicción guardada</span>'}</span><span class="small" data-row="${r.d}">Medido: ${conf(r)}</span></li>`).join('')}</ul>
-   <div class="small" style="margin-top:8px">${sc.length?`<b>Últimos ${sc.length} días comprobados</b> (predicción a 1 día): mínima con ${fmt(eN)} °C de error${eR!=null?` (sin ajustar habría sido ${fmt(eR)} °C)`:''}, máxima ${fmt(eX)} °C. Heladas: ${fr.length?`avisó de ${frH} de ${fr.length}`:'ninguna medida'}${frF?`, ${frF} falsas alarmas`:''}. Lluvia: acertó si llovía o no ${rOk} de ${rn.length} días.`:'Aún no hay días comprobados: la app guarda cada día lo que predice y lo compara cuando hay medida.'}</div>
+   <div class="small" style="margin-top:8px">${sc.length?`<b>${sc.length===1?'Último día comprobado':`Últimos ${sc.length} días comprobados`}</b> (predicción a 1 día): mínima con ${fmt(eN)} °C de error${eR!=null?` (sin ajustar habría sido ${fmt(eR)} °C)`:''}, máxima ${fmt(eX)} °C. Heladas: ${fr.length?`avisó de ${frH} de ${fr.length}`:'ninguna medida'}${frF?`, ${frF} falsas alarmas`:''}. Lluvia: acertó si llovía o no ${rOk} de ${rn.length} días.`:'Aún no hay días comprobados: la app guarda cada día lo que predice y lo compara cuando hay medida.'}</div>
    ${model?`<div class="small" style="margin-top:6px">${model}</div>`:''}
    <div class="small mut" style="margin-top:6px">${esc(LS.get(PK('mosRefitMsg',pt),'')||'')}</div>
-   ${pt.tort||nObs>=60?`<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button type="button" id="btnRefit">Recalcular el modelo ahora</button><span id="refitMsg" class="small" role="status"></span></div>`:''}
-   <div class="small" id="syncSt" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--line)">${syncHtml()}</div></div>`;
+   ${!RO&&(pt.tort||nObs>=60)?`<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button type="button" id="btnRefit">Recalcular el modelo ahora</button><span id="refitMsg" class="small" role="status"></span></div>`:''}
+   ${RO?'':`<div class="small" id="syncSt" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--line)">${syncHtml()}</div>`}</div>`;
   el.querySelectorAll('[data-pt]').forEach(b=>b.onclick=()=>{LS.set('learnPt',b.dataset.pt);renderLearn()});
   el.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{const d=b.dataset.edit,c=el.querySelector(`[data-row="${d}"]`);c.innerHTML='Medido: '+inp(d);bindSave(c)});
   const bindSave=root=>root.querySelectorAll('[data-save]').forEach(b=>b.addEventListener('click',async()=>{const d=b.dataset.save,msg=el.querySelector(`[data-msg="${d}"]`),say=t=>{if(msg)msg.textContent=t},
