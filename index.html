@@ -978,9 +978,11 @@ function favSummary(x,f,near,MM,pt=ptOf(x)){
   if((T.gmx??0)>=40)tags.push(['bad',`Rachas fuertes hoy: ${fmt(T.gmx,0)} km/h`]);
   if(good.length)tags.push(['ok',`Días buenos para tratar o labrar: ${good.slice(0,3).map(nm).join(', ')}`]);
   const txt=[];
-  txt.push(`<b>Hoy</b>: ${T.sky}, máxima de ${fmt(T.tx,0)}° y mínima de ${fmt(T.tn,0)}°${T.p>=.2?`, ${fmt(T.p)} L (${T.pr!=null?pct(T.pr):'–'} de probabilidad)`:T.pr!=null&&T.pr>=.3?`, ${pct(T.pr)} de probabilidad de lluvia`:''}${T.wmx!=null?`; viento de hasta ${fmt(T.wmx,0)} km/h${T.gmx?` con rachas de ${fmt(T.gmx,0)}`:''}`:''}.`);
+  const rainTxt=z=>z.p>=.2?`${fmt(z.p)} L${z.pr!=null?` (${pct(z.pr)} de probabilidad)`:''}`:z.pr!=null&&z.pr>=.3?`${pct(z.pr)} de probabilidad de lluvia`:'';
+  const dayTxt=z=>{const r=rainTxt(z);return`${z.sky[0].toUpperCase()+z.sky.slice(1)}${r?`: ${r}`:''}. Máxima ${fmt(z.tx,0)}°, mínima ${fmt(z.tn,0)}°.`};
+  txt.push(`<b>Hoy</b>: ${dayTxt(T)}${T.wmx!=null?` Viento de hasta ${fmt(T.wmx,0)} km/h${T.gmx?`, rachas de ${fmt(T.gmx,0)}`:''}.`:''}`);
   if(st)txt.push(`<b>Ahora</b> (${esc(st.s.nombre)}, ${esc(st.o.hora||'')}): ${fmt(st.o.t)}°${st.o.prec!=null?`, ${fmt(st.o.prec)} L caídos hoy`:''}${st.o.hr!=null?`, humedad ${fmt(st.o.hr,0)} %`:''}.`);
-  if(M)txt.push(`<b>Esta noche</b>: mínima de ${fmt(tonight,0)}°${pf!=null?pf>=.6?', helada probable':pf>=.2?', riesgo de helada débil':', sin helada':''}. <b>Mañana</b>: ${M.sky}, ${fmt(M.tx,0)}°/${fmt(M.tn,0)}°${M.p>=.2?`, ${fmt(M.p)} L`:''}${M.pr!=null?` (${pct(M.pr)} lluvia)`:''}.`);
+  if(M)txt.push(`<b>Esta noche</b>: mínima de ${fmt(tonight,0)}°${pf!=null?pf>=.6?', helada probable':pf>=.2?', riesgo de helada débil':', sin helada':''}.`),txt.push(`<b>Mañana</b>: ${dayTxt(M)}`);
   txt.push(`<b>Semana</b>: ${tot>=.5?`${fmt(tot)} L en total, lluvia el ${wet.length?wet.map(nm).join(', '):'–'}`:'sin lluvia apreciable'}; ${frost.length?`helada ${frost.length===1?'una noche':frost.length+' noches'} (${frost.map(nm).join(', ')})`:'sin heladas'}; temperaturas ${trend}.`);
   return`<div class="sc"><h3>${esc(x.nombre)}${near?'<small>ajustado</small>':''}</h3>${txt.map(t=>`<p>${t}</p>`).join('')}<div>${tags.map(([c,t])=>`<span class="tag ${c}">${esc(t)}</span>`).join('')}</div></div>`;
 }
